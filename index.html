@@ -235,6 +235,7 @@ input.t:focus,select.t:focus,textarea.t:focus{outline:none;border-color:var(--te
     <div class="chips" id="chips"></div>
     <div class="minisk" id="miniSk"></div>
     <div class="spacer"></div>
+    <span class="hb" id="syncSt" style="display:none;cursor:default"></span>
     <button class="hb" id="bVoice" title="Panduan suara">🔊 <span class="tx">Panduan</span></button>
     <button class="hb" id="bRepeat" title="Ulangi panduan">🔁 <span class="tx">Ulangi</span></button>
     <button class="hb" id="bMute" title="Matikan suara">🔇 <span class="tx">Senyap</span></button>
@@ -371,6 +372,15 @@ input.t:focus,select.t:focus,textarea.t:focus{outline:none;border-color:var(--te
         <div class="spacer"></div>
         <button class="btn ghost sm" id="admOut">Keluar</button>
       </div>
+      <div class="note info" id="gasBox">
+        <b>☁️ Google Spreadsheet</b> — <span id="gasInfo"></span>
+        <div class="row" style="margin-top:8px">
+          <input class="t" id="gasUrlIn" placeholder="https://script.google.com/macros/s/.../exec" style="flex:1;min-width:220px;padding:9px 12px">
+          <button class="btn sm ghost" id="gasSave">Simpan URL</button>
+          <button class="btn sm gold" id="gasLoad">☁️ Muat dari Spreadsheet</button>
+        </div>
+        <div id="gasMsg" style="margin-top:6px;font-weight:600"></div>
+      </div>
       <div class="stats" id="admStats"></div>
       <div class="row">
         <select class="t" id="admKelas" style="width:auto"><option value="">Semua kelas</option><option value="7">Kelas 7</option><option value="9">Kelas 9</option></select>
@@ -427,6 +437,12 @@ import * as THREE from 'three';
    ========================================================= */
 const ADMIN_HASH='6ff1bde9143bd0dcc76fa54549e0eda81911225b901d85d5489465a3aaa148cb';
 const DB_KEY='bengkelHW_rekap_v1';
+/* ==========================================================================
+   URL WEB APP GOOGLE APPS SCRIPT — tempel di antara tanda kutip (berakhiran /exec)
+   Contoh: const GAS_URL='https://script.google.com/macros/s/AKfycbzOr9VwnIGtaZzxg0CU9F4ognWaKyzI65gbyUxp-1nwpo8Ko4uX-ypaeUIXPhcsKFQz/exec';
+   ========================================================================== */
+const GAS_URL='';
+function gasUrl(){return(localStorage.getItem('bk_gas_url')||GAS_URL||'').trim()}
 const LOGO=window.IMG.logo;
 const MAX={mengenali:30,fungsi:18,kombinasi:12,diagnosis:20};
 const SKN={mengenali:'Mengenali perangkat',fungsi:'Memahami fungsi',kombinasi:'Memilih kombinasi',diagnosis:'Mendiagnosis masalah'};
@@ -539,7 +555,7 @@ function saveAll(a){try{localStorage.setItem(DB_KEY,JSON.stringify(a))}catch(e){
 function newRec(nama,kelas){return{id:'S'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),nama,kelas,mulai:new Date().toISOString(),update:new Date().toISOString(),
   pts:{m1:{},m2:{},m3:{},m4:{}},done:{m1:false,m2:false,m3:false,m4:false},dikenali:[],m1log:[],m2log:[],pesanan:[],diagnosis:[],refleksi:'',mode:'mouse'}}
 let REC=null;
-function persist(){if(!REC)return;REC.update=new Date().toISOString();const a=loadAll();const i=a.findIndex(r=>r.id===REC.id);if(i>=0)a[i]=REC;else a.push(REC);saveAll(a);updHud()}
+function persist(){if(!REC)return;REC.update=new Date().toISOString();const a=loadAll();const i=a.findIndex(r=>r.id===REC.id);if(i>=0)a[i]=REC;else a.push(REC);saveAll(a);updHud();queueSync()}
 function skillVal(r,k){let s=0;for(const m of ['m1','m2','m3','m4'])s+=(r.pts?.[m]?.[k]||0);return Math.min(s,MAX[k])}
 function skillPct(r,k){return Math.round(skillVal(r,k)/MAX[k]*100)}
 function totalPct(r){const ks=Object.keys(MAX);return Math.round(ks.reduce((s,k)=>s+skillPct(r,k),0)/ks.length)}
@@ -1319,11 +1335,11 @@ function download(name,text,type){const b=new Blob([text],{type});const a=el('a'
    ========================================================= */
 $('#goAdmin').onclick=()=>{showScreen('scrAdmin');if(sessionStorage.getItem('bkAdm')==='1')adminShow();else{$('#adminLogin').style.display='block';$('#adminMain').style.display='none';$('#admPw').value='';setTimeout(()=>$('#admPw').focus(),50)}};
 $('#admBack').onclick=()=>showScreen('scrOpen');
-$('#admGo').onclick=()=>{if(window.sha256($('#admPw').value)===ADMIN_HASH){sessionStorage.setItem('bkAdm','1');$('#admErr').textContent='';adminShow()}else{$('#admErr').textContent='Kata sandi salah.';beep(false)}};
+$('#admGo').onclick=()=>{if(window.sha256($('#admPw').value)===ADMIN_HASH){sessionStorage.setItem('bkAdm','1');sessionStorage.setItem('bkPw',$('#admPw').value);$('#admErr').textContent='';adminShow()}else{$('#admErr').textContent='Kata sandi salah.';beep(false)}};
 $('#admPw').addEventListener('keydown',e=>{if(e.key==='Enter')$('#admGo').click()});
-$('#admOut').onclick=()=>{sessionStorage.removeItem('bkAdm');showScreen('scrOpen')};
+$('#admOut').onclick=()=>{sessionStorage.removeItem('bkAdm');sessionStorage.removeItem('bkPw');showScreen('scrOpen')};
 ['admKelas','admCari','admSort'].forEach(id=>$('#'+id).addEventListener('input',adminRender));
-function adminShow(){$('#adminLogin').style.display='none';$('#adminMain').style.display='block';adminRender()}
+function adminShow(){if(!sessionStorage.getItem('bkPw')){sessionStorage.removeItem('bkAdm');$('#adminLogin').style.display='block';$('#adminMain').style.display='none';return}$('#adminLogin').style.display='none';$('#adminMain').style.display='block';gasInfo();adminRender();if(gasUrl())gasLoad()}
 function adminRows(){const kel=$('#admKelas').value,q=$('#admCari').value.trim().toUpperCase(),so=$('#admSort').value;
   let a=loadAll().filter(r=>(!kel||String(r.kelas)===kel)&&(!q||r.nama.includes(q)));
   a.sort(so==='nilai'?(x,y)=>totalPct(y)-totalPct(x):so==='baru'?(x,y)=>(y.update||'').localeCompare(x.update||''):(x,y)=>(String(x.kelas)+x.nama).localeCompare(String(y.kelas)+y.nama));return a}
@@ -1336,25 +1352,64 @@ function adminRender(){const all=loadAll(),a=adminRows();
      ${Object.keys(MAX).map(k=>`<td><span class="badge ${bcls(skillPct(r,k))}">${skillPct(r,k)}%</span></td>`).join('')}<td><b>${t}%</b></td><td>${predikat(t)}</td><td>${new Date(r.update).toLocaleString('id-ID',{dateStyle:'short',timeStyle:'short'})}</td>
      <td><button class="btn sm ghost" data-det="${r.id}">Detail</button> <button class="btn sm red" data-del="${r.id}">✕</button></td></tr>`}).join('')||'<tr><td colspan="12" style="text-align:center;padding:20px">Belum ada data siswa.</td></tr>')+'</tbody>';
   $('#admTable').querySelectorAll('[data-det]').forEach(b=>b.onclick=()=>{const r=loadAll().find(x=>x.id===b.dataset.det);$('#mDetailIn').innerHTML=reportHTML(r)+`<div class="row" style="margin-top:10px"><button class="btn sm gold" id="detPrint">🖨️ Cetak laporan siswa</button></div>`;$('#mDetail').classList.add('show');$('#detPrint').onclick=()=>{$('#printArea').innerHTML=reportHTML(r);setTimeout(()=>print(),100)}});
-  $('#admTable').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{const r=loadAll().find(x=>x.id===b.dataset.del);if(confirm(`Hapus data ${r.nama} (Kelas ${r.kelas})?`)){saveAll(loadAll().filter(x=>x.id!==r.id));adminRender()}})}
+  $('#admTable').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{const r=loadAll().find(x=>x.id===b.dataset.del);if(confirm(`Hapus data ${r.nama} (Kelas ${r.kelas})?${gasUrl()?' Data juga dihapus dari spreadsheet.':''}`)){saveAll(loadAll().filter(x=>x.id!==r.id));gasDelete(r.id);adminRender()}})}
 function csvCell(v){v=String(v??'');return /[",;\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
 $('#admCsv').onclick=()=>{const a=adminRows();const head=['No','Nama','Kelas','Misi Selesai','Mengenali (%)','Fungsi (%)','Kombinasi (%)','Diagnosis (%)','Nilai Akhir (%)','Predikat','Perangkat Dikenali','Pesanan Selesai','Bukti Diagnosis','Refleksi','Mulai','Terakhir'];
   const rows=a.map((r,i)=>[i+1,r.nama,r.kelas,Object.values(r.done).filter(Boolean).length,...Object.keys(MAX).map(k=>skillPct(r,k)),totalPct(r),predikat(totalPct(r)),(r.dikenali||[]).join(', '),(r.pesanan||[]).map(p=>`P${p.id}: ${p.perangkat.join('+')}`).join(' | '),(r.diagnosis||[]).map(d=>`${d.kasus}: ${d.bukti.join('/')}`).join(' | '),r.refleksi||'',new Date(r.mulai).toLocaleString('id-ID'),new Date(r.update).toLocaleString('id-ID')]);
   download(`rekap_bengkel_hardware_${new Date().toISOString().slice(0,10)}.csv`,'﻿'+[head,...rows].map(r=>r.map(csvCell).join(';')).join('\r\n'),'text/csv;charset=utf-8')};
 $('#admJson').onclick=()=>download(`cadangan_bengkel_hardware_${new Date().toISOString().slice(0,10)}.json`,JSON.stringify({app:'bengkelHW',v:1,records:loadAll()},null,1),'application/json');
-$('#admImp').onchange=async e=>{let n=0;const a=loadAll();for(const f of e.target.files){try{const j=JSON.parse(await f.text());const recs=Array.isArray(j)?j:(j.records||[]);
-    for(const r of recs){if(!r||!r.nama||!r.pts)continue;const i=a.findIndex(x=>x.id===r.id||(x.nama===r.nama&&String(x.kelas)===String(r.kelas)));if(i>=0){if((r.update||'')>=(a[i].update||''))a[i]=r}else a.push(r);n++}}catch(err){toast('File '+esc(f.name)+' tidak valid','no')}}
-  saveAll(a);e.target.value='';toast(`${n} data siswa digabungkan`,'ok');adminRender()};
+function mergeRecords(recs){const a=loadAll();let n=0;
+  for(const r of recs){if(!r||!r.nama||!r.pts)continue;const i=a.findIndex(x=>x.id===r.id||(x.nama===r.nama&&String(x.kelas)===String(r.kelas)));if(i>=0){if((r.update||'')>=(a[i].update||''))a[i]=r}else a.push(r);n++}
+  saveAll(a);return n}
+$('#admImp').onchange=async e=>{let n=0;for(const f of e.target.files){try{const j=JSON.parse(await f.text());n+=mergeRecords(Array.isArray(j)?j:(j.records||[]))}catch(err){toast('File '+esc(f.name)+' tidak valid','no')}}
+  e.target.value='';toast(`${n} data siswa digabungkan`,'ok');adminRender()};
 $('#admPrint').onclick=()=>{const a=adminRows();$('#printArea').innerHTML=`<div class="rep"><div class="hd"><img src="${LOGO}" alt=""><div><div style="font-size:10pt">UPT SMP Negeri 8 Tambang · Praktikum Informatika</div><h1>Rekap Pencapaian — Bengkel Komputer Sekolah</h1><div>${$('#admKelas').value?'Kelas '+$('#admKelas').value:'Semua kelas'} · ${new Date().toLocaleDateString('id-ID',{dateStyle:'long'})}</div></div></div>
   <table><tr><th>No</th><th>Nama</th><th>Kelas</th><th>Misi</th><th>Mengenali</th><th>Fungsi</th><th>Kombinasi</th><th>Diagnosis</th><th>Nilai</th><th>Predikat</th></tr>${a.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.nama)}</td><td>${esc(r.kelas)}</td><td>${Object.values(r.done).filter(Boolean).length}/4</td>${Object.keys(MAX).map(k=>`<td>${skillPct(r,k)}%</td>`).join('')}<td><b>${totalPct(r)}%</b></td><td>${predikat(totalPct(r))}</td></tr>`).join('')}</table>
   <div class="ft"><span>Didesain oleh Irfan Andi Gafur, M.Pd.</span><span>Guru Informatika: ____________</span></div></div>`;setTimeout(()=>print(),100)};
-$('#admClear').onclick=()=>{if(confirm('Hapus SEMUA data siswa di perangkat ini? Unduh cadangan dulu bila perlu.')&&confirm('Yakin? Tindakan ini tidak dapat dibatalkan.')){saveAll([]);adminRender()}};
+$('#admClear').onclick=()=>{if(confirm('Hapus SEMUA data siswa di perangkat ini? (Data di Google Spreadsheet TIDAK ikut terhapus.) Unduh cadangan dulu bila perlu.')&&confirm('Yakin? Tindakan ini tidak dapat dibatalkan.')){saveAll([]);adminRender()}};
 
+
+/* =========================================================
+   SINKRON KE GOOGLE SPREADSHEET (Apps Script)
+   ========================================================= */
+const PEND_KEY='bk_pending_sync';
+function pending(){try{return JSON.parse(localStorage.getItem(PEND_KEY)||'[]')}catch(e){return[]}}
+function setPending(a){try{localStorage.setItem(PEND_KEY,JSON.stringify([...new Set(a)]))}catch(e){}}
+function summary(r){return{misi:Object.values(r.done).filter(Boolean).length+'/4',mengenali:skillPct(r,'mengenali'),fungsi:skillPct(r,'fungsi'),kombinasi:skillPct(r,'kombinasi'),diagnosis:skillPct(r,'diagnosis'),
+  total:totalPct(r),predikat:predikat(totalPct(r)),dikenali:(r.dikenali||[]).join(', '),
+  pesanan:(r.pesanan||[]).slice().sort((a,b)=>a.id-b.id).map(p=>`P${p.id}: ${p.perangkat.join(' + ')} (uji ke-${p.percobaan})`).join(' | '),
+  bukti:(r.diagnosis||[]).map(d=>`${d.kasus}: ${d.bukti.join(', ')} → ${d.perbaikan}`).join(' | ')}}
+function setSync(st){const e=$('#syncSt');if(!gasUrl()){e.style.display='none';return}e.style.display='inline-flex';
+  e.textContent={wait:'☁️ Menunggu…',send:'☁️ Mengirim…',ok:'☁️ ✓ Terkirim',off:'⚠️ Belum terkirim'}[st];e.title=st==='off'?'Nilai tersimpan di perangkat dan akan dikirim otomatis saat internet tersedia':'Sinkron Google Spreadsheet'}
+let syncT=0,syncing=false;
+function queueSync(){if(!gasUrl()||!REC)return;setPending([...pending(),REC.id]);setSync('wait');clearTimeout(syncT);syncT=setTimeout(flushSync,1500)}
+async function flushSync(){const url=gasUrl();if(!url||syncing)return;let p=pending();if(!p.length){setSync('ok');return}
+  if(navigator.onLine===false){setSync('off');return}
+  syncing=true;setSync('send');let fail=false;
+  for(const id of p){const r=loadAll().find(x=>x.id===id);if(!r){setPending(pending().filter(x=>x!==id));continue}
+    const ver=r.update;
+    try{await fetch(url,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'save',rec:r,sum:summary(r)})});
+      const now=loadAll().find(x=>x.id===id);if(!now||now.update===ver)setPending(pending().filter(x=>x!==id))}
+    catch(e){fail=true;break}}
+  syncing=false;
+  if(fail)setSync('off');else if(pending().length){setSync('wait');clearTimeout(syncT);syncT=setTimeout(flushSync,1500)}else setSync('ok')}
+function gasInfo(){const u=gasUrl();$('#gasUrlIn').value=localStorage.getItem('bk_gas_url')||GAS_URL||'';
+  $('#gasInfo').innerHTML=u?(GAS_URL?'terhubung (URL tertanam di index.html — berlaku untuk semua perangkat siswa).':'URL hanya tersimpan di <b>perangkat ini</b>. Agar perangkat siswa ikut mengirim nilai, tempel URL di baris <code>GAS_URL</code> pada index.html.'):'belum terhubung. Tempel URL Web App (berakhiran <code>/exec</code>).'}
+$('#gasSave').onclick=()=>{const v=$('#gasUrlIn').value.trim();if(v&&!/^https:\/\/script\.google(usercontent)?\.com\/.+\/exec/.test(v)){$('#gasMsg').innerHTML='<span style="color:var(--bad)">URL harus berupa URL Web App Apps Script yang berakhiran /exec.</span>';return}
+  if(v)localStorage.setItem('bk_gas_url',v);else localStorage.removeItem('bk_gas_url');gasInfo();$('#gasMsg').textContent=v?'URL tersimpan.':'URL dihapus.';if(v){setPending(loadAll().map(r=>r.id));flushSync();gasLoad()}};
+$('#gasLoad').onclick=()=>gasLoad();
+async function gasLoad(){const url=gasUrl(),m=$('#gasMsg');if(!url){m.textContent='Isi URL Web App terlebih dahulu.';return}
+  m.textContent='⏳ Memuat data dari spreadsheet…';
+  try{const res=await fetch(url+(url.includes('?')?'&':'?')+'action=list&key='+encodeURIComponent(sessionStorage.getItem('bkPw')||'')+'&t='+Date.now());const j=await res.json();
+    if(!j.ok)throw new Error(j.error||'gagal');const n=mergeRecords(j.records||[]);m.innerHTML=`<span style="color:var(--ok)">✓ ${n} data siswa dimuat dari spreadsheet (${new Date().toLocaleTimeString('id-ID')}).</span>`;adminRender()}
+  catch(e){m.innerHTML=`<span style="color:var(--bad)">Gagal memuat: ${esc(e.message)}. Periksa URL, pastikan Web App di-deploy dengan akses “Siapa saja”, dan kata sandi di Code.gs sama.</span>`}}
+function gasDelete(id){const url=gasUrl();if(!url)return;fetch(url,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'delete',id,key:sessionStorage.getItem('bkPw')||''})}).catch(()=>{})}
 /* =========================================================
    MULAI
    ========================================================= */
 resize();setView('overview',true);loop();
 $('#loading').style.display='none';showScreen('scrOpen');
+setTimeout(flushSync,2500);addEventListener('online',flushSync);setInterval(()=>{if(pending().length)flushSync()},30000);
 window.__bk={G,items,DEV,REC:()=>REC,screenOf,CW,nearestTarget,onDown,onMove,onUp,setView,flipRAM,CABLES};
 </script>
 <noscript><p style="color:#fff;padding:20px">Aktifkan JavaScript untuk memainkan game ini.</p></noscript>
